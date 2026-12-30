@@ -18,6 +18,8 @@ public class Zones extends WorldSavedData {
     /** \u041d\u0438\u043a \u043c\u0430\u043d\u044c\u044f\u043a\u0430 \u0438 \u043e\u0431\u043b\u0430\u0441\u0442\u044c \u0441\u043b\u0443\u0447\u0430\u0439\u043d\u043e\u0433\u043e \u043f\u043e\u044f\u0432\u043b\u0435\u043d\u0438\u044f \u0432\u044b\u0436\u0438\u0432\u0448\u0438\u0445 (\u043f\u0443\u0441\u0442\u043e\u0439 \u043c\u0430\u0441\u0441\u0438\u0432, \u0435\u0441\u043b\u0438 \u043d\u0435 \u0437\u0430\u0434\u0430\u043d\u0430). */
     String maniacName = "";
     int[] area = new int[0];
+    /** \u0423\u0440\u043e\u043d \u0436\u0435\u043b\u0435\u0437\u043d\u043e\u0433\u043e \u043c\u0435\u0447\u0430 \u043c\u0430\u043d\u044c\u044f\u043a\u0430 (2 = \u043e\u0434\u043d\u043e \u0441\u0435\u0440\u0434\u0446\u0435). */
+    int swordDamage = 10;
 
     public Zones(String name) {
         super(name);
@@ -60,6 +62,7 @@ public class Zones extends WorldSavedData {
         boxes.clear();
         maniacName = tag.getString("maniac");
         area = tag.getIntArray("area");
+        swordDamage = tag.hasKey("sword") ? tag.getInteger("sword") : 10;
         NBTTagList list = tag.getTagList("zones", 11);
         for (int i = 0; i < list.tagCount(); i++) boxes.add(list.getIntArrayAt(i));
     }
@@ -71,6 +74,7 @@ public class Zones extends WorldSavedData {
         tag.setTag("zones", list);
         tag.setString("maniac", maniacName);
         tag.setIntArray("area", area);
+        tag.setInteger("sword", swordDamage);
         return tag;
     }
 }
