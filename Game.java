@@ -3,6 +3,7 @@ package com.example.maniac;
 import net.minecraft.command.CommandException;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraft.block.material.Material;
 import net.minecraft.init.Items;
 import net.minecraft.init.MobEffects;
 import net.minecraft.item.ItemStack;
@@ -19,6 +20,7 @@ import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.text.TextComponentString;
 import net.minecraft.util.text.TextFormatting;
 import net.minecraft.world.GameType;
+import net.minecraft.world.World;
 import net.minecraftforge.event.entity.living.LivingAttackEvent;
 import net.minecraftforge.event.entity.living.LivingDamageEvent;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
@@ -48,7 +50,8 @@ public class Game {
     /** \u0418\u043d\u0432\u0435\u043d\u0442\u0430\u0440\u044c \u0438 \u0440\u0435\u0436\u0438\u043c \u0434\u043e \u0438\u0433\u0440\u044b: \u0432\u043e\u0437\u0432\u0440\u0430\u0449\u0430\u044e\u0442\u0441\u044f \u043f\u043e\u0441\u043b\u0435 \u043d\u0435\u0451. */
     private final Map<UUID, NBTTagList> inventories = new HashMap<>();
     private final Map<UUID, GameType> modes = new HashMap<>();
-    private BlockPos maniacPoint, survivorPoint, exitFirst;
+    private BlockPos maniacPoint, survivorPoint, exitFirst, areaFirst;
+    private final Random random = new Random();
 
     /** pos1 \u0438 pos2 \u0437\u0430\u0434\u0430\u044e\u0442 \u0434\u0432\u0430 \u043f\u0440\u043e\u0442\u0438\u0432\u043e\u043f\u043e\u043b\u043e\u0436\u043d\u044b\u0445 \u0443\u0433\u043b\u0430 \u0437\u043e\u043d\u044b \u043f\u043e\u0431\u0435\u0433\u0430. */
     void exit(String action, EntityPlayerMP player) throws CommandException {
@@ -78,6 +81,61 @@ public class Game {
         player.sendMessage(new TextComponentString("\u0422\u043e\u0447\u043a\u0430 \u0441\u0442\u0430\u0440\u0442\u0430 \u0441\u043e\u0445\u0440\u0430\u043d\u0435\u043d\u0430"));
     }
 
+    void setManiac(MinecraftServer server, EntityPlayerMP admin, String name) {
+        Zones zones = Zones.get(server.getWorld(0));
+        zones.maniacName = name;
+        zones.markDirty();
+        admin.sendMessage(new TextComponentString("\u041c\u0430\u043d\u044c\u044f\u043a\u043e\u043c \u0431\u0443\u0434\u0435\u0442: " + name));
+    }
+
+    /** pos1 \u0438 pos2 \u0437\u0430\u0434\u0430\u044e\u0442 \u043e\u0431\u043b\u0430\u0441\u0442\u044c, \u0432 \u043a\u043e\u0442\u043e\u0440\u043e\u0439 \u043f\u043e\u044f\u0432\u043b\u044f\u044e\u0442\u0441\u044f \u0432\u044b\u0436\u0438\u0432\u0448\u0438\u0435. */
+    void area(String action, EntityPlayerMP player) throws CommandException {
+        if (player.dimension != 0) throw new CommandException("\u041e\u0431\u043b\u0430\u0441\u0442\u044c \u0440\u0430\u0431\u043e\u0442\u0430\u0435\u0442 \u0442\u043e\u043b\u044c\u043a\u043e \u0432 \u043e\u0431\u044b\u0447\u043d\u043e\u043c \u043c\u0438\u0440\u0435");
+        Zones zones = Zones.get(player.getServerWorld());
+        String message;
+        if (action.equals("pos1")) {
+            areaFirst = player.getPosition();
+            message = "\u041f\u0435\u0440\u0432\u044b\u0439 \u0443\u0433\u043e\u043b \u0441\u043e\u0445\u0440\u0430\u043d\u0451\u043d. \u0412\u0441\u0442\u0430\u043d\u044c\u0442\u0435 \u0432 \u0434\u0440\u0443\u0433\u043e\u0439 \u0438 \u0432\u0432\u0435\u0434\u0438\u0442\u0435 /maniac area pos2";
+        } else if (action.equals("pos2")) {
+            if (areaFirst == null) throw new CommandException("\u0421\u043d\u0430\u0447\u0430\u043b\u0430 /maniac area pos1");
+            BlockPos a = areaFirst, b = player.getPosition();
+            zones.area = new int[] {
+                    Math.min(a.getX(), b.getX()), Math.min(a.getY(), b.getY()), Math.min(a.getZ(), b.getZ()),
+                    Math.max(a.getX(), b.getX()), Math.max(a.getY(), b.getY()), Math.max(a.getZ(), b.getZ())};
+            zones.markDirty();
+            areaFirst = null;
+            message = "\u041e\u0431\u043b\u0430\u0441\u0442\u044c \u043f\u043e\u044f\u0432\u043b\u0435\u043d\u0438\u044f \u0432\u044b\u0436\u0438\u0432\u0448\u0438\u0445 \u0441\u043e\u0445\u0440\u0430\u043d\u0435\u043d\u0430";
+        } else if (action.equals("clear")) {
+            zones.area = new int[0];
+            zones.markDirty();
+            message = "\u041e\u0431\u043b\u0430\u0441\u0442\u044c \u043f\u043e\u044f\u0432\u043b\u0435\u043d\u0438\u044f \u0443\u0434\u0430\u043b\u0435\u043d\u0430";
+        } else {
+            throw new CommandException("/maniac area <pos1|pos2|clear>");
+        }
+        player.sendMessage(new TextComponentString(message));
+    }
+
+    /** \u0421\u043b\u0443\u0447\u0430\u0439\u043d\u043e\u0435 \u043c\u0435\u0441\u0442\u043e \u0432 \u043e\u0431\u043b\u0430\u0441\u0442\u0438: \u0442\u0432\u0451\u0440\u0434\u044b\u0439 \u043f\u043e\u043b \u0438 \u0434\u0432\u0430 \u0441\u0432\u043e\u0431\u043e\u0434\u043d\u044b\u0445 \u0431\u043b\u043e\u043a\u0430 \u043d\u0430\u0434 \u043d\u0438\u043c. */
+    private BlockPos randomSpot(World world, int[] a) {
+        for (int attempt = 0; attempt < 200; attempt++) {
+            int x = a[0] + random.nextInt(a[3] - a[0] + 1);
+            int z = a[2] + random.nextInt(a[5] - a[2] + 1);
+            for (int y = a[4] + 2; y >= a[1] - 3; y--) {
+                BlockPos pos = new BlockPos(x, y, z);
+                if (world.getBlockState(pos.down()).getMaterial().blocksMovement() && free(world, pos)
+                        && free(world, pos.up())) {
+                    return pos;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static boolean free(World world, BlockPos pos) {
+        Material material = world.getBlockState(pos).getMaterial();
+        return !material.blocksMovement() && !material.isLiquid();
+    }
+
     void start(MinecraftServer server) throws CommandException {
         if (running) throw new CommandException("\u0418\u0433\u0440\u0430 \u0443\u0436\u0435 \u0438\u0434\u0451\u0442: /maniac stop");
         List<EntityPlayerMP> players = new ArrayList<>(server.getPlayerList().getPlayers());
@@ -86,8 +144,12 @@ public class Game {
         if (Zones.get(server.getWorld(0)).count() == 0) {
             throw new CommandException("\u0421\u043d\u0430\u0447\u0430\u043b\u0430 \u0441\u043e\u0437\u0434\u0430\u0439\u0442\u0435 \u0432\u044b\u0445\u043e\u0434: /maniac exit pos1 \u0438 pos2");
         }
+        Zones settings = Zones.get(server.getWorld(0));
+        EntityPlayerMP chosen = server.getPlayerList().getPlayerByUsername(settings.maniacName);
+        if (chosen == null) {
+            throw new CommandException("\u041d\u0430\u0437\u043d\u0430\u0447\u044c\u0442\u0435 \u043c\u0430\u043d\u044c\u044f\u043a\u0430 \u0438\u0437 \u0442\u0435\u0445, \u043a\u0442\u043e \u0432 \u0438\u0433\u0440\u0435: /maniac set <\u043d\u0438\u043a>");
+        }
         reset();
-        EntityPlayerMP chosen = players.get(new Random().nextInt(players.size()));
         maniac = chosen.getUniqueID();
         running = true;
         ticks = 0;
@@ -111,6 +173,10 @@ public class Game {
             p.setGameType(GameType.ADVENTURE);
             boolean isManiac = id.equals(maniac);
             BlockPos point = isManiac ? maniacPoint : survivorPoint;
+            if (!isManiac && settings.area.length == 6) {
+                BlockPos spot = randomSpot(server.getWorld(0), settings.area);
+                if (spot != null) point = spot;
+            }
             if (point != null && p.dimension == 0) {
                 p.setPositionAndUpdate(point.getX() + 0.5, point.getY(), point.getZ() + 0.5);
             }
@@ -251,7 +317,7 @@ public class Game {
         running = false;
         inventories.clear();
         modes.clear();
-        maniacPoint = survivorPoint = exitFirst = null;
+        maniacPoint = survivorPoint = exitFirst = areaFirst = null;
     }
 
     @SubscribeEvent
