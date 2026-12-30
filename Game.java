@@ -1,10 +1,14 @@
 package com.example.maniac;
 
 import net.minecraft.command.CommandException;
+import net.minecraft.entity.Entity;
+import net.minecraft.entity.SharedMonsterAttributes;
+import net.minecraft.entity.ai.attributes.AttributeModifier;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.block.material.Material;
 import net.minecraft.init.Items;
+import net.minecraft.inventory.EntityEquipmentSlot;
 import net.minecraft.init.MobEffects;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
@@ -16,6 +20,7 @@ import net.minecraft.scoreboard.ScorePlayerTeam;
 import net.minecraft.scoreboard.Scoreboard;
 import net.minecraft.scoreboard.Team;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.util.DamageSource;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.text.TextComponentString;
 import net.minecraft.util.text.TextFormatting;
@@ -41,6 +46,9 @@ import java.util.UUID;
 
 public class Game {
     private static final String TEAM = "mn_survivors";
+    private static final String[] PISTOLS = {"pistol", "glock", "1911", "deagle", "desert_eagle", "deserteagle",
+            "makarov", "p226", "p220", "p250", "p99", "usp", "beretta", "m9a", "fiveseven", "five_seven",
+            "revolver", "python", "magnum", "walther", "ppk", "mp443", "tt33", "cz75", "g17", "g18", "g19"};
 
     private boolean running;
     private int ticks;
@@ -86,6 +94,13 @@ public class Game {
         zones.maniacName = name;
         zones.markDirty();
         admin.sendMessage(new TextComponentString("\u041c\u0430\u043d\u044c\u044f\u043a\u043e\u043c \u0431\u0443\u0434\u0435\u0442: " + name));
+    }
+
+    void setDamage(MinecraftServer server, EntityPlayerMP admin, int damage) {
+        Zones zones = Zones.get(server.getWorld(0));
+        zones.swordDamage = damage;
+        zones.markDirty();
+        admin.sendMessage(new TextComponentString("\u0423\u0440\u043e\u043d \u043c\u0435\u0447\u0430 \u043c\u0430\u043d\u044c\u044f\u043a\u0430: " + damage + " (\u0434\u0435\u0439\u0441\u0442\u0432\u0443\u0435\u0442 \u0441\u043e \u0441\u043b\u0435\u0434\u0443\u044e\u0449\u0435\u0439 \u0432\u044b\u0434\u0430\u0447\u0438)"));
     }
 
     /** pos1 \u0438 pos2 \u0437\u0430\u0434\u0430\u044e\u0442 \u043e\u0431\u043b\u0430\u0441\u0442\u044c, \u0432 \u043a\u043e\u0442\u043e\u0440\u043e\u0439 \u043f\u043e\u044f\u0432\u043b\u044f\u044e\u0442\u0441\u044f \u0432\u044b\u0436\u0438\u0432\u0448\u0438\u0435. */
@@ -299,14 +314,39 @@ public class Game {
     public void damage(LivingDamageEvent event) {
         if (!running || event.getAmount() <= 0 || !(event.getEntityLiving() instanceof EntityPlayer)) return;
         EntityPlayer p = (EntityPlayer) event.getEntityLiving();
+        Entity source = event.getSource().getTrueSource();
+        ItemStack weapon = source instanceof EntityPlayer ? ((EntityPlayer) source).getHeldItemMainhand() : ItemStack.EMPTY;
+        String id = weapon.isEmpty() ? "" : String.valueOf(weapon.getItem().getRegistryName());
+
         if (p.getUniqueID().equals(maniac)) {
-            effect(p, MobEffects.SLOWNESS, 5, 1);
+            int seconds = 5;
+            if (id.equals("nzsmod:bate")) seconds = 10;
+            else if (id.equals("nzsmod:fryingpan") || isPistol(weapon)) seconds = 20;
+            effect(p, MobEffects.SLOWNESS, seconds, 1);
         } else if (survivors.contains(p.getUniqueID())) {
-            effect(p, MobEffects.SPEED, 5, 1);
+            if (event.getSource() == DamageSource.FALL) { // \u043f\u043e\u0434\u0432\u0435\u0440\u043d\u0443\u043b \u043d\u043e\u0433\u0443
+                effect(p, MobEffects.SLOWNESS, 8, 1);
+            } else {
+                effect(p, MobEffects.SPEED, 5, 1);
+            }
         }
     }
 
-    /** \u041c\u0435\u0447 \u043c\u0430\u043d\u044c\u044f\u043a\u0430 \u043d\u0435 \u0432\u044b\u043f\u0430\u0434\u0430\u0435\u0442 \u043f\u0440\u0438 \u0441\u043c\u0435\u0440\u0442\u0438. */
+    /** \u041f\u0438\u0441\u0442\u043e\u043b\u0435\u0442 \u0438\u0437 Modern Warfare: \u043a\u043b\u0430\u0441\u0441 \u043e\u0440\u0443\u0436\u0438\u044f weaponlib \u0438 \u043d\u0430\u0437\u0432\u0430\u043d\u0438\u0435 \u0432 ID. */
+    private static boolean isPistol(ItemStack stack) {
+        if (stack.isEmpty() || stack.getItem().getRegistryName() == null) return false;
+        boolean gun = false;
+        for (Class<?> c = stack.getItem().getClass(); c != null; c = c.getSuperclass()) {
+            if (c.getName().endsWith(".weaponlib.Weapon")) gun = true;
+        }
+        if (!gun) return false;
+        String path = stack.getItem().getRegistryName().getResourcePath();
+        for (String name : PISTOLS) {
+            if (path.contains(name) || path.equals("m9")) return true;
+        }
+        return false;
+    }
+
     @SubscribeEvent
     public void drops(PlayerDropsEvent event) {
         if (running) event.setCanceled(true);
@@ -349,10 +389,17 @@ public class Game {
     }
 
     private static void giveSword(EntityPlayer p) {
+        int damage = Zones.get(p.getServer().getWorld(0)).swordDamage;
         ItemStack sword = new ItemStack(Items.IRON_SWORD);
         NBTTagCompound tag = new NBTTagCompound();
         tag.setBoolean("Unbreakable", true);
         sword.setTagCompound(tag);
+        sword.addAttributeModifier(SharedMonsterAttributes.ATTACK_DAMAGE.getName(),
+                new AttributeModifier(UUID.fromString("5a1d0c3e-7d1b-4a57-9c2e-2b6f4f0b9a11"), "maniac damage",
+                        damage - 1, 0), EntityEquipmentSlot.MAINHAND);
+        sword.addAttributeModifier(SharedMonsterAttributes.ATTACK_SPEED.getName(),
+                new AttributeModifier(UUID.fromString("9e2b7a44-1f0c-4d6a-8b3d-5c7e9a2f6d22"), "maniac speed",
+                        -2.4, 0), EntityEquipmentSlot.MAINHAND);
         p.inventory.addItemStackToInventory(sword);
     }
 
