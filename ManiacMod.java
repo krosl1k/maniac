@@ -11,7 +11,7 @@ import net.minecraftforge.fml.common.event.FMLInitializationEvent;
 import net.minecraftforge.fml.common.event.FMLServerStartingEvent;
 import net.minecraftforge.fml.common.event.FMLServerStoppingEvent;
 
-@Mod(modid = "maniacmode", name = "Escape The Maniac", version = "1.3",
+@Mod(modid = "maniacmode", name = "Escape The Maniac", version = "1.4",
      acceptableRemoteVersions = "*", acceptedMinecraftVersions = "[1.12.2]")
 public class ManiacMod {
     static final Game GAME = new Game();
@@ -40,7 +40,7 @@ public class ManiacMod {
 
         @Override
         public String getUsage(ICommandSender sender) {
-            return "/maniac set <\u043d\u0438\u043a> | start | stop | point <maniac|survivors> | exit <pos1|pos2|clear> | area <pos1|pos2|clear>";
+            return "/maniac set <\u043d\u0438\u043a> | damage <1-40> | start | stop | point <maniac|survivors> | exit <pos1|pos2|clear> | area <pos1|pos2|clear>";
         }
 
         @Override
@@ -58,6 +58,8 @@ public class ManiacMod {
                 GAME.setPoint(args[1].equals("maniac"), getCommandSenderAsPlayer(sender));
             } else if (args.length == 2 && args[0].equals("set")) {
                 GAME.setManiac(server, getCommandSenderAsPlayer(sender), args[1]);
+            } else if (args.length == 2 && args[0].equals("damage")) {
+                GAME.setDamage(server, getCommandSenderAsPlayer(sender), parseInt(args[1], 1, 40));
             } else if (args.length == 2 && args[0].equals("area")) {
                 GAME.area(args[1], getCommandSenderAsPlayer(sender));
             } else if (args.length == 2 && args[0].equals("exit")) {
