@@ -1,0 +1,69 @@
+package com.example.maniac;
+
+import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.nbt.NBTTagIntArray;
+import net.minecraft.nbt.NBTTagList;
+import net.minecraft.util.math.AxisAlignedBB;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.world.World;
+import net.minecraft.world.storage.WorldSavedData;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/** \u0417\u043e\u043d\u044b \u043f\u043e\u0431\u0435\u0433\u0430. \u0421\u043e\u0445\u0440\u0430\u043d\u044f\u044e\u0442\u0441\u044f \u0432\u043c\u0435\u0441\u0442\u0435 \u0441 \u043c\u0438\u0440\u043e\u043c. */
+public class Zones extends WorldSavedData {
+    private static final String NAME = "maniac_exits";
+    private final List<int[]> boxes = new ArrayList<>();
+
+    public Zones(String name) {
+        super(name);
+    }
+
+    static Zones get(World world) {
+        Zones zones = (Zones) world.getMapStorage().getOrLoadData(Zones.class, NAME);
+        if (zones == null) {
+            zones = new Zones(NAME);
+            world.getMapStorage().setData(NAME, zones);
+        }
+        return zones;
+    }
+
+    void add(BlockPos a, BlockPos b) {
+        boxes.add(new int[] {
+                Math.min(a.getX(), b.getX()), Math.min(a.getY(), b.getY()), Math.min(a.getZ(), b.getZ()),
+                Math.max(a.getX(), b.getX()), Math.max(a.getY(), b.getY()), Math.max(a.getZ(), b.getZ())});
+        markDirty();
+    }
+
+    void clear() {
+        boxes.clear();
+        markDirty();
+    }
+
+    int count() {
+        return boxes.size();
+    }
+
+    boolean touches(AxisAlignedBB player) {
+        for (int[] z : boxes) {
+            if (new AxisAlignedBB(z[0], z[1], z[2], z[3] + 1, z[4] + 1, z[5] + 1).intersects(player)) return true;
+        }
+        return false;
+    }
+
+    @Override
+    public void readFromNBT(NBTTagCompound tag) {
+        boxes.clear();
+        NBTTagList list = tag.getTagList("zones", 11);
+        for (int i = 0; i < list.tagCount(); i++) boxes.add(list.getIntArrayAt(i));
+    }
+
+    @Override
+    public NBTTagCompound writeToNBT(NBTTagCompound tag) {
+        NBTTagList list = new NBTTagList();
+        for (int[] z : boxes) list.appendTag(new NBTTagIntArray(z));
+        tag.setTag("zones", list);
+        return tag;
+    }
+}
