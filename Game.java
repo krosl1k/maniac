@@ -41,14 +41,36 @@ public class Game {
     private static final String TEAM = "mn_survivors";
 
     private boolean running;
-    private int ticksLeft;
+    private int ticks;
     private UUID maniac;
     private final Set<UUID> survivors = new HashSet<>();
     private final Set<UUID> dead = new HashSet<>();
     /** \u0418\u043d\u0432\u0435\u043d\u0442\u0430\u0440\u044c \u0438 \u0440\u0435\u0436\u0438\u043c \u0434\u043e \u0438\u0433\u0440\u044b: \u0432\u043e\u0437\u0432\u0440\u0430\u0449\u0430\u044e\u0442\u0441\u044f \u043f\u043e\u0441\u043b\u0435 \u043d\u0435\u0451. */
     private final Map<UUID, NBTTagList> inventories = new HashMap<>();
     private final Map<UUID, GameType> modes = new HashMap<>();
-    private BlockPos maniacPoint, survivorPoint;
+    private BlockPos maniacPoint, survivorPoint, exitFirst;
+
+    /** pos1 \u0438 pos2 \u0437\u0430\u0434\u0430\u044e\u0442 \u0434\u0432\u0430 \u043f\u0440\u043e\u0442\u0438\u0432\u043e\u043f\u043e\u043b\u043e\u0436\u043d\u044b\u0445 \u0443\u0433\u043b\u0430 \u0437\u043e\u043d\u044b \u043f\u043e\u0431\u0435\u0433\u0430. */
+    void exit(String action, EntityPlayerMP player) throws CommandException {
+        if (player.dimension != 0) throw new CommandException("\u0417\u043e\u043d\u044b \u043f\u043e\u0431\u0435\u0433\u0430 \u0440\u0430\u0431\u043e\u0442\u0430\u044e\u0442 \u0442\u043e\u043b\u044c\u043a\u043e \u0432 \u043e\u0431\u044b\u0447\u043d\u043e\u043c \u043c\u0438\u0440\u0435");
+        Zones zones = Zones.get(player.getServerWorld());
+        String message;
+        if (action.equals("pos1")) {
+            exitFirst = player.getPosition();
+            message = "\u041f\u0435\u0440\u0432\u044b\u0439 \u0443\u0433\u043e\u043b \u0441\u043e\u0445\u0440\u0430\u043d\u0451\u043d. \u0412\u0441\u0442\u0430\u043d\u044c\u0442\u0435 \u0432 \u0434\u0440\u0443\u0433\u043e\u0439 \u0438 \u0432\u0432\u0435\u0434\u0438\u0442\u0435 /maniac exit pos2";
+        } else if (action.equals("pos2")) {
+            if (exitFirst == null) throw new CommandException("\u0421\u043d\u0430\u0447\u0430\u043b\u0430 /maniac exit pos1");
+            zones.add(exitFirst, player.getPosition().up());
+            exitFirst = null;
+            message = "\u0417\u043e\u043d\u0430 \u043f\u043e\u0431\u0435\u0433\u0430 \u0441\u043e\u0437\u0434\u0430\u043d\u0430. \u0412\u0441\u0435\u0433\u043e \u0437\u043e\u043d: " + zones.count();
+        } else if (action.equals("clear")) {
+            zones.clear();
+            message = "\u0412\u0441\u0435 \u0437\u043e\u043d\u044b \u043f\u043e\u0431\u0435\u0433\u0430 \u0443\u0434\u0430\u043b\u0435\u043d\u044b";
+        } else {
+            throw new CommandException("/maniac exit <pos1|pos2|clear>");
+        }
+        player.sendMessage(new TextComponentString(message));
+    }
 
     void setPoint(boolean forManiac, EntityPlayerMP player) {
         if (forManiac) maniacPoint = player.getPosition();
@@ -56,16 +78,19 @@ public class Game {
         player.sendMessage(new TextComponentString("\u0422\u043e\u0447\u043a\u0430 \u0441\u0442\u0430\u0440\u0442\u0430 \u0441\u043e\u0445\u0440\u0430\u043d\u0435\u043d\u0430"));
     }
 
-    void start(MinecraftServer server, int minutes) throws CommandException {
+    void start(MinecraftServer server) throws CommandException {
         if (running) throw new CommandException("\u0418\u0433\u0440\u0430 \u0443\u0436\u0435 \u0438\u0434\u0451\u0442: /maniac stop");
         List<EntityPlayerMP> players = new ArrayList<>(server.getPlayerList().getPlayers());
         if (players.size() < 2) throw new CommandException("\u041d\u0443\u0436\u043d\u043e \u043c\u0438\u043d\u0438\u043c\u0443\u043c 2 \u0438\u0433\u0440\u043e\u043a\u0430");
 
+        if (Zones.get(server.getWorld(0)).count() == 0) {
+            throw new CommandException("\u0421\u043d\u0430\u0447\u0430\u043b\u0430 \u0441\u043e\u0437\u0434\u0430\u0439\u0442\u0435 \u0432\u044b\u0445\u043e\u0434: /maniac exit pos1 \u0438 pos2");
+        }
         reset();
         EntityPlayerMP chosen = players.get(new Random().nextInt(players.size()));
         maniac = chosen.getUniqueID();
         running = true;
-        ticksLeft = minutes * 60 * 20;
+        ticks = 0;
 
         Scoreboard board = server.getWorld(0).getScoreboard();
         ScorePlayerTeam team = board.getTeam(TEAM);
@@ -98,7 +123,7 @@ public class Game {
             } else {
                 survivors.add(id);
                 board.addPlayerToTeam(p.getName(), TEAM);
-                title(p, TextFormatting.GREEN + "\u0422\u044b \u2014 \u0432\u044b\u0436\u0438\u0432\u0448\u0438\u0439", "\u041f\u0440\u043e\u0434\u0435\u0440\u0436\u0438\u0441\u044c " + minutes + " \u043c\u0438\u043d.");
+                title(p, TextFormatting.GREEN + "\u0422\u044b \u2014 \u0432\u044b\u0436\u0438\u0432\u0448\u0438\u0439", "\u041d\u0430\u0439\u0434\u0438 \u0432\u044b\u0445\u043e\u0434 \u0438 \u0441\u0431\u0435\u0433\u0438");
             }
         }
     }
@@ -141,24 +166,48 @@ public class Game {
     public void tick(TickEvent.ServerTickEvent event) {
         if (!running || event.phase != TickEvent.Phase.END) return;
         MinecraftServer server = FMLCommonHandler.instance().getMinecraftServerInstance();
-        ticksLeft--;
+        ticks++;
 
         int alive = 0;
+        EntityPlayerMP escaped = null;
+        Zones zones = Zones.get(server.getWorld(0));
         for (UUID id : survivors) {
-            if (!dead.contains(id) && server.getPlayerList().getPlayerByUUID(id) != null) alive++;
+            EntityPlayerMP p = server.getPlayerList().getPlayerByUUID(id);
+            if (dead.contains(id) || p == null || !p.isEntityAlive()) continue;
+            alive++;
+            if (p.dimension == 0 && zones.touches(p.getEntityBoundingBox())) escaped = p;
+        }
+        if (escaped != null) {
+            escape(server, escaped);
+            return;
         }
         if (server.getPlayerList().getPlayerByUUID(maniac) == null) {
             finish(server, TextFormatting.GREEN + "\u041c\u0430\u043d\u044c\u044f\u043a \u0432\u044b\u0448\u0435\u043b. \u0412\u044b\u0436\u0438\u0432\u0448\u0438\u0435 \u043f\u043e\u0431\u0435\u0434\u0438\u043b\u0438");
         } else if (alive == 0) {
             finish(server, TextFormatting.DARK_RED + "\u041c\u0430\u043d\u044c\u044f\u043a \u043f\u043e\u0431\u0435\u0434\u0438\u043b");
-        } else if (ticksLeft <= 0) {
-            finish(server, TextFormatting.GREEN + "\u0412\u044b\u0436\u0438\u0432\u0448\u0438\u0435 \u043f\u043e\u0431\u0435\u0434\u0438\u043b\u0438");
-        } else if (ticksLeft % 20 == 0) {
-            int sec = ticksLeft / 20;
-            String text = String.format("\u0412\u0440\u0435\u043c\u044f %d:%02d  |  \u0412\u044b\u0436\u0438\u0432\u0448\u0438\u0445: %d", sec / 60, sec % 60, alive);
+        } else if (ticks % 20 == 0) {
+            String text = "\u0412\u044b\u0436\u0438\u0432\u0448\u0438\u0445: " + alive;
             for (EntityPlayerMP p : server.getPlayerList().getPlayers()) {
                 p.sendStatusMessage(new TextComponentString(text), true);
                 if (dead.contains(p.getUniqueID())) effect(p, MobEffects.INVISIBILITY, 3, 0);
+            }
+        }
+    }
+
+    /** \u041a\u0442\u043e-\u0442\u043e \u0432\u044b\u0431\u0440\u0430\u043b\u0441\u044f: \u0440\u0430\u0443\u043d\u0434 \u043e\u043a\u043e\u043d\u0447\u0435\u043d, \u043e\u0441\u0442\u0430\u043b\u044c\u043d\u044b\u0435 \u043e\u0441\u0442\u0430\u043b\u0438\u0441\u044c. */
+    private void escape(MinecraftServer server, EntityPlayerMP winner) {
+        List<EntityPlayerMP> players = new ArrayList<>(server.getPlayerList().getPlayers());
+        String name = winner.getName();
+        UUID winnerId = winner.getUniqueID();
+        Set<UUID> others = new HashSet<>(survivors);
+        finish(server, "");
+        for (EntityPlayerMP p : players) {
+            if (p.getUniqueID().equals(winnerId)) {
+                title(p, TextFormatting.GREEN + "\u0422\u044b \u0441\u0431\u0435\u0436\u0430\u043b!", "\u041f\u043e\u0431\u0435\u0434\u0430");
+            } else if (others.contains(p.getUniqueID())) {
+                title(p, TextFormatting.RED + "\u0422\u044b \u043e\u0441\u0442\u0430\u043b\u0441\u044f", name + " \u0441\u0431\u0435\u0436\u0430\u043b \u0431\u0435\u0437 \u0442\u0435\u0431\u044f");
+            } else {
+                title(p, TextFormatting.YELLOW + name + " \u0441\u0431\u0435\u0436\u0430\u043b!", "");
             }
         }
     }
@@ -202,7 +251,7 @@ public class Game {
         running = false;
         inventories.clear();
         modes.clear();
-        maniacPoint = survivorPoint = null;
+        maniacPoint = survivorPoint = exitFirst = null;
     }
 
     @SubscribeEvent
