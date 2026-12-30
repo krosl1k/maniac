@@ -11,7 +11,7 @@ import net.minecraftforge.fml.common.event.FMLInitializationEvent;
 import net.minecraftforge.fml.common.event.FMLServerStartingEvent;
 import net.minecraftforge.fml.common.event.FMLServerStoppingEvent;
 
-@Mod(modid = "maniacmode", name = "Escape The Maniac", version = "1.0",
+@Mod(modid = "maniacmode", name = "Escape The Maniac", version = "1.2",
      acceptableRemoteVersions = "*", acceptedMinecraftVersions = "[1.12.2]")
 public class ManiacMod {
     static final Game GAME = new Game();
@@ -40,7 +40,7 @@ public class ManiacMod {
 
         @Override
         public String getUsage(ICommandSender sender) {
-            return "/maniac start [\u043c\u0438\u043d\u0443\u0442\u044b] | stop | point <maniac|survivors>";
+            return "/maniac start | stop | point <maniac|survivors> | exit <pos1|pos2|clear>";
         }
 
         @Override
@@ -51,12 +51,13 @@ public class ManiacMod {
         @Override
         public void execute(MinecraftServer server, ICommandSender sender, String[] args) throws CommandException {
             if (args.length >= 1 && args[0].equals("start")) {
-                int minutes = args.length > 1 ? parseInt(args[1], 1, 60) : 5;
-                GAME.start(server, minutes);
+                GAME.start(server);
             } else if (args.length == 1 && args[0].equals("stop")) {
                 GAME.stop(server);
             } else if (args.length == 2 && args[0].equals("point")) {
                 GAME.setPoint(args[1].equals("maniac"), getCommandSenderAsPlayer(sender));
+            } else if (args.length == 2 && args[0].equals("exit")) {
+                GAME.exit(args[1], getCommandSenderAsPlayer(sender));
             } else {
                 throw new WrongUsageException(getUsage(sender));
             }
