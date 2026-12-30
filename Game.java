@@ -29,6 +29,7 @@ import net.minecraft.world.World;
 import net.minecraftforge.event.entity.living.LivingAttackEvent;
 import net.minecraftforge.event.entity.living.LivingDamageEvent;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
+import net.minecraftforge.event.entity.living.LivingFallEvent;
 import net.minecraftforge.event.entity.player.PlayerDropsEvent;
 import net.minecraftforge.fml.common.FMLCommonHandler;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
@@ -38,6 +39,7 @@ import net.minecraftforge.fml.common.gameevent.TickEvent;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
@@ -45,12 +47,15 @@ import java.util.Set;
 import java.util.UUID;
 
 public class Game {
+    private static final int STUN_SECONDS = 3;
     private static final String TEAM = "mn_survivors";
     private static final String[] PISTOLS = {"pistol", "glock", "1911", "deagle", "desert_eagle", "deserteagle",
             "makarov", "p226", "p220", "p250", "p99", "usp", "beretta", "m9a", "fiveseven", "five_seven",
             "revolver", "python", "magnum", "walther", "ppk", "mp443", "tt33", "cz75", "g17", "g18", "g19"};
 
     private boolean running;
+    /** \u041e\u0433\u043b\u0443\u0448\u0451\u043d\u043d\u044b\u0435 \u0438\u0433\u0440\u043e\u043a\u0438 \u0438 \u0442\u0438\u043a, \u043d\u0430 \u043a\u043e\u0442\u043e\u0440\u043e\u043c \u043e\u0433\u043b\u0443\u0448\u0435\u043d\u0438\u0435 \u0437\u0430\u043a\u043e\u043d\u0447\u0438\u0442\u0441\u044f. */
+    private final Map<UUID, Integer> stunned = new HashMap<>();
     private int ticks;
     private UUID maniac;
     private final Set<UUID> survivors = new HashSet<>();
@@ -224,6 +229,7 @@ public class Game {
         }
         survivors.clear();
         dead.clear();
+        stunned.clear();
         maniac = null;
     }
 
@@ -248,6 +254,15 @@ public class Game {
         if (!running || event.phase != TickEvent.Phase.END) return;
         MinecraftServer server = FMLCommonHandler.instance().getMinecraftServerInstance();
         ticks++;
+
+        // \u043e\u0433\u043b\u0443\u0448\u0435\u043d\u0438\u0435 \u043f\u0440\u043e\u0448\u043b\u043e: \u0435\u0449\u0451 \u043d\u0435\u043c\u043d\u043e\u0433\u043e \u043f\u0440\u0438\u0445\u0440\u0430\u043c\u044b\u0432\u0430\u0435\u0442
+        for (Iterator<Map.Entry<UUID, Integer>> it = stunned.entrySet().iterator(); it.hasNext(); ) {
+            Map.Entry<UUID, Integer> entry = it.next();
+            if (ticks < entry.getValue()) continue;
+            EntityPlayerMP p = server.getPlayerList().getPlayerByUUID(entry.getKey());
+            if (p != null && p.isEntityAlive()) effect(p, MobEffects.SLOWNESS, 5, 1);
+            it.remove();
+        }
 
         int alive = 0;
         EntityPlayerMP escaped = null;
@@ -358,6 +373,22 @@ public class Game {
         inventories.clear();
         modes.clear();
         maniacPoint = survivorPoint = exitFirst = areaFirst = null;
+    }
+
+    /** \u041f\u0430\u0434\u0435\u043d\u0438\u0435 \u0441 4 \u0431\u043b\u043e\u043a\u043e\u0432 \u0438 \u0432\u044b\u0448\u0435 \u043e\u0433\u043b\u0443\u0448\u0430\u0435\u0442 \u0438 \u043c\u0430\u043d\u044c\u044f\u043a\u0430, \u0438 \u0432\u044b\u0436\u0438\u0432\u0448\u0438\u0445. */
+    @SubscribeEvent
+    public void fall(LivingFallEvent event) {
+        if (!running || event.getDistance() < 4F || !(event.getEntityLiving() instanceof EntityPlayerMP)) return;
+        EntityPlayerMP p = (EntityPlayerMP) event.getEntityLiving();
+        UUID id = p.getUniqueID();
+        if (dead.contains(id) || !(id.equals(maniac) || survivors.contains(id))) return;
+
+        effect(p, MobEffects.SLOWNESS, STUN_SECONDS, 255); // \u043d\u0435 \u043c\u043e\u0436\u0435\u0442 \u0438\u0434\u0442\u0438
+        effect(p, MobEffects.JUMP_BOOST, STUN_SECONDS, 128); // \u0438 \u043f\u0440\u044b\u0433\u0430\u0442\u044c
+        effect(p, MobEffects.WEAKNESS, STUN_SECONDS, 255); // \u0438 \u0431\u0438\u0442\u044c
+        effect(p, MobEffects.NAUSEA, STUN_SECONDS + 2, 0); // \u0433\u043e\u043b\u043e\u0432\u0430 \u043a\u0440\u0443\u0436\u0438\u0442\u0441\u044f
+        stunned.put(id, ticks + STUN_SECONDS * 20);
+        p.sendStatusMessage(new TextComponentString(TextFormatting.RED + "\u0422\u044b \u043e\u0433\u043b\u0443\u0448\u0451\u043d!"), true);
     }
 
     @SubscribeEvent
